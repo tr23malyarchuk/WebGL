@@ -3,7 +3,7 @@
   <head>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
 
-    <title>PA#2</title>
+    <title>Control Task</title>
     <style>
       body {
         background-color: #eeeeee;
@@ -13,6 +13,7 @@
     <script src="./Utils/trackball-rotator.js"></script>
     <script src="./Utils/m4.js"></script>
     <script src="./shader.gpu"></script>
+    <script src="texture-handler.js"></script>
     <script src="./model.js"></script>
     <script src="./main.js"></script>
   </head>
@@ -43,6 +44,16 @@
         value="20"
         oninput="updateSurface()"
       />
+    </div>
+
+    <div>
+      Texture visualization:
+      <select id="textureMode" onchange="setTextureMode(this.value)">
+        <option value="0" selected>All textures</option>
+        <option value="1">Diffuse only</option>
+        <option value="2">Specular only</option>
+        <option value="3">Normal map only</option>
+      </select>
     </div>
 
     <div id="canvas-holder">

@@ -2,10 +2,11 @@
 
 let gl;
 let surface;
-let lightSphere; // Object model for the light source sphere
+let lightSphere;
 let shProgram;
 let spaceball;
 let lightAngle = 0;
+let textureMode = 0;
 
 function ShaderProgram(name, program) {
   this.name = name;
@@ -13,11 +14,17 @@ function ShaderProgram(name, program) {
 
   this.iAttribVertex = -1;
   this.iAttribNormal = -1;
+  this.iTexCoord = -1;
+  this.iTangent = -1;
+  this.iBitangent = -1;
   this.iColor = -1;
   this.iModelViewMatrix = -1;
   this.iProjectionMatrix = -1;
   this.iLightPos = -1;
   this.iIsLight = -1;
+  this.iTMU0 = -1;
+  this.iTMU1 = -1;
+  this.iTMU2 = -1;
 
   this.Use = function () {
     gl.useProgram(this.prog);
@@ -43,13 +50,10 @@ function draw() {
   let matAccum0 = m4.multiply(rotateToPointZero, modelView);
   let matAccum1 = m4.multiply(translateToPointZero, matAccum0);
 
-  // Light position coordinates, rotating around a circle of radius 1.8
   let lx = 1.8 * Math.cos(lightAngle);
   let ly = 0.8;
   let lz = 1.8 * Math.sin(lightAngle);
 
-  // Multiplying the light coordinates on the model-view matrix before passing them to the shader,
-  // so that the light position is in the same coordinate system as the surface.
   let m = matAccum1;
   let viewLight = [
     m.at(0) * lx + m.at(4) * ly + m.at(8) * lz + m.at(12),
@@ -60,13 +64,27 @@ function draw() {
   gl.uniformMatrix4fv(shProgram.iProjectionMatrix, false, projection);
   gl.uniform3fv(shProgram.iLightPos, viewLight);
 
-  // Draw the main surface with lighting
+  // Bind the three surface textures to texture units.
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, surface.idTextureDiffuse);
+  gl.uniform1i(shProgram.iTMU0, 0);
+
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, surface.idTextureSpecular);
+  gl.uniform1i(shProgram.iTMU1, 1);
+
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, surface.idTextureNormal);
+  gl.uniform1i(shProgram.iTMU2, 2);
+
+  // Draw the main surface with lighting and texturing.
   gl.uniform1i(shProgram.iIsLight, 0);
   gl.uniformMatrix4fv(shProgram.iModelViewMatrix, false, matAccum1);
   gl.uniform4fv(shProgram.iColor, [1, 0.85, 0.1, 1]);
+  gl.uniform1i(shProgram.iTextureMode, textureMode);
   surface.Draw();
 
-  // Draw the light source as a small sphere
+  // Draw the light source as a small sphere.
   let lightModelView = m4.multiply(matAccum1, m4.translation(lx, ly, lz));
   gl.uniform1i(shProgram.iIsLight, 1);
   gl.uniformMatrix4fv(shProgram.iModelViewMatrix, false, lightModelView);
@@ -80,22 +98,44 @@ function animate() {
   requestAnimationFrame(animate);
 }
 
+function setTextureMode(value) {
+  textureMode = +value;
+}
+
 function initGL() {
   let prog = createProgram(gl, vertexShaderSource, fragmentShaderSource);
 
-  shProgram = new ShaderProgram("Basic", prog);
+  shProgram = new ShaderProgram("Textured", prog);
   shProgram.Use();
 
   shProgram.iAttribVertex = gl.getAttribLocation(prog, "vertex");
   shProgram.iAttribNormal = gl.getAttribLocation(prog, "normal");
+  shProgram.iTexCoord = gl.getAttribLocation(prog, "texCoord");
+  shProgram.iTangent = gl.getAttribLocation(prog, "tangent");
+  shProgram.iBitangent = gl.getAttribLocation(prog, "bitangent");
+
   shProgram.iModelViewMatrix = gl.getUniformLocation(prog, "ModelViewMatrix");
   shProgram.iProjectionMatrix = gl.getUniformLocation(prog, "ProjectionMatrix");
   shProgram.iLightPos = gl.getUniformLocation(prog, "lightPos");
   shProgram.iColor = gl.getUniformLocation(prog, "color");
   shProgram.iIsLight = gl.getUniformLocation(prog, "isLight");
 
+  shProgram.iTMU0 = gl.getUniformLocation(prog, "iTMU0");
+  shProgram.iTMU1 = gl.getUniformLocation(prog, "iTMU1");
+  shProgram.iTMU2 = gl.getUniformLocation(prog, "iTMU2");
+  shProgram.iTextureMode = gl.getUniformLocation(prog, "textureMode");
+  gl.uniform1i(shProgram.iTextureMode, textureMode);
+
+  gl.uniform1i(shProgram.iTMU0, 0);
+  gl.uniform1i(shProgram.iTMU1, 1);
+  gl.uniform1i(shProgram.iTMU2, 2);
+
   surface = new Model("Surface");
   surface.BufferData(CreateSurfaceData());
+
+  surface.idTextureDiffuse = LoadTexture("./assets/diffuse.jpg", 0);
+  surface.idTextureSpecular = LoadTexture("./assets/specular.jpg", 1);
+  surface.idTextureNormal = LoadTexture("./assets/normal.png", 2);
 
   lightSphere = new Model("LightSphere");
   lightSphere.BufferData(CreateSphereData(0.08, 16));

@@ -3,6 +3,9 @@
 function Vertex(p) {
   this.p = p;
   this.normal = new Float32Array(3);
+  this.texCoord = [0, 0];
+  this.tangent = [1, 0, 0];
+  this.bitangent = [0, 1, 0];
   this.triangles = [];
 }
 
@@ -14,11 +17,13 @@ function Triangle(v0, v1, v2) {
   this.tangent = [];
 }
 
-// Model Constructor function
 function Model(name) {
   this.name = name;
   this.iVertexBuffer = gl.createBuffer();
   this.iNormalBuffer = gl.createBuffer();
+  this.iTexCoordBuffer = gl.createBuffer();
+  this.iTangentBuffer = gl.createBuffer();
+  this.iBitangentBuffer = gl.createBuffer();
   this.iIndexBuffer = gl.createBuffer();
   this.count = 0;
 
@@ -28,6 +33,15 @@ function Model(name) {
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.iNormalBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, data.normalsF32, gl.STATIC_DRAW);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.iTexCoordBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data.texCoordsF32, gl.STATIC_DRAW);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.iTangentBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data.tangentsF32, gl.STATIC_DRAW);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.iBitangentBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data.bitangentsF32, gl.STATIC_DRAW);
 
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.iIndexBuffer);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data.indicesU16, gl.STATIC_DRAW);
@@ -43,6 +57,18 @@ function Model(name) {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.iNormalBuffer);
     gl.vertexAttribPointer(shProgram.iAttribNormal, 3, gl.FLOAT, false, 0, 0);
     gl.enableVertexAttribArray(shProgram.iAttribNormal);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.iTexCoordBuffer);
+    gl.vertexAttribPointer(shProgram.iTexCoord, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(shProgram.iTexCoord);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.iTangentBuffer);
+    gl.vertexAttribPointer(shProgram.iTangent, 3, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(shProgram.iTangent);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.iBitangentBuffer);
+    gl.vertexAttribPointer(shProgram.iBitangent, 3, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(shProgram.iBitangent);
 
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.iIndexBuffer);
     gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_SHORT, 0);
@@ -64,6 +90,50 @@ function getSurfacePoint(u, v) {
   ];
 }
 
+function subtractVectors(a, b) {
+  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+}
+
+function dotVectors(a, b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+function crossVectors(a, b) {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+function normalizeVector(v) {
+  const len = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / len, v[1] / len, v[2] / len];
+}
+
+// Gram-Schmidt orthogonalization.
+// The normal vector has priority.
+function orthogonalizeTangentSpace(tangent, bitangent, normal) {
+  const n = normalizeVector(normal);
+
+  // Remove the component of the tangent parallel to the normal.
+  let t = subtractVectors(tangent, [
+    n[0] * dotVectors(tangent, n),
+    n[1] * dotVectors(tangent, n),
+    n[2] * dotVectors(tangent, n),
+  ]);
+  t = normalizeVector(t);
+
+  // Reconstruct the bitangent to obtain a right-handed basis.
+  const b = crossVectors(n, t);
+
+  return {
+    tangent: t,
+    bitangent: b,
+    normal: n,
+  };
+}
+
 // Function to compute the angle between two vectors a and b
 function angleBetween(a, b) {
   const lenA = Math.hypot(a.at(0), a.at(1), a.at(2));
@@ -79,6 +149,9 @@ function packMeshData(vertices, triangles) {
   const data = {};
   data.verticesF32 = new Float32Array(vertices.length * 3);
   data.normalsF32 = new Float32Array(vertices.length * 3);
+  data.texCoordsF32 = new Float32Array(vertices.length * 2);
+  data.tangentsF32 = new Float32Array(vertices.length * 3);
+  data.bitangentsF32 = new Float32Array(vertices.length * 3);
 
   for (let i = 0, len = vertices.length; i < len; i++) {
     const v = vertices.at(i);
@@ -89,6 +162,17 @@ function packMeshData(vertices, triangles) {
     data.normalsF32[i * 3 + 0] = v.normal.at(0);
     data.normalsF32[i * 3 + 1] = v.normal.at(1);
     data.normalsF32[i * 3 + 2] = v.normal.at(2);
+
+    data.texCoordsF32[i * 2 + 0] = v.texCoord[0];
+    data.texCoordsF32[i * 2 + 1] = v.texCoord[1];
+
+    data.tangentsF32[i * 3 + 0] = v.tangent[0];
+    data.tangentsF32[i * 3 + 1] = v.tangent[1];
+    data.tangentsF32[i * 3 + 2] = v.tangent[2];
+
+    data.bitangentsF32[i * 3 + 0] = v.bitangent[0];
+    data.bitangentsF32[i * 3 + 1] = v.bitangent[1];
+    data.bitangentsF32[i * 3 + 2] = v.bitangent[2];
   }
 
   data.indicesU16 = new Uint16Array(triangles.length * 3);
@@ -111,12 +195,21 @@ function CreateSurfaceData(uSteps = 60, vSteps = 20) {
   const vMin = -0.5,
     vMax = 1;
 
+  const du = (uMax - uMin) / uSteps;
+  const dv = (vMax - vMin) / vSteps;
+
   // 1. Create Vertex objects on the U and V grid
   for (let j = 0; j <= vSteps; j++) {
     const v = vMin + (j / vSteps) * (vMax - vMin);
     for (let i = 0; i <= uSteps; i++) {
       const u = uMin + (i / uSteps) * (uMax - uMin);
-      vertices.push(new Vertex(getSurfacePoint(u, v)));
+
+      const vertex = new Vertex(getSurfacePoint(u, v));
+      vertex.u = u;
+      vertex.v = v;
+      vertex.texCoord = [u / uMax, (v - vMin) / (vMax - vMin)];
+
+      vertices.push(vertex);
     }
   }
 
@@ -189,10 +282,57 @@ function CreateSurfaceData(uSteps = 60, vSteps = 20) {
     v.normal[2] /= len;
   }
 
+  // 5. Calculate texture-space tangent vectors for normal mapping.
+  // The tangent and bitangent must follow the texture-coordinate mapping,
+  // not only the geometric u and v directions.
+  for (let j = 0; j <= vSteps; j++) {
+    for (let i = 0; i <= uSteps; i++) {
+      const vertex = vertices.at(j * rowLen + i);
+      const u = vertex.u;
+      const v = vertex.v;
+
+      const p = getSurfacePoint(u, v);
+      const pu = getSurfacePoint(u + du, v);
+      const pv = getSurfacePoint(u, Math.min(v + dv, vMax));
+
+      // Derivatives of the position with respect to surface parameters.
+      const positionDu = subtractVectors(pu, p);
+      const positionDv = subtractVectors(pv, p);
+
+      // Derivatives of texture coordinates with respect to surface parameters.
+      const texCoordDu = 1 / uMax;
+      const texCoordDv = 1 / (vMax - vMin);
+
+      // Chain rule: position derivative with respect to texture coordinates.
+      const textureTangent = [
+        positionDu[0] / texCoordDu,
+        positionDu[1] / texCoordDu,
+        positionDu[2] / texCoordDu,
+      ];
+
+      const textureBitangent = [
+        positionDv[0] / texCoordDv,
+        positionDv[1] / texCoordDv,
+        positionDv[2] / texCoordDv,
+      ];
+
+      const normal = [vertex.normal[0], vertex.normal[1], vertex.normal[2]];
+
+      const basis = orthogonalizeTangentSpace(
+        textureTangent,
+        textureBitangent,
+        normal,
+      );
+
+      vertex.tangent = basis.tangent;
+      vertex.bitangent = basis.bitangent;
+      vertex.normal = new Float32Array(basis.normal);
+    }
+  }
+
   return packMeshData(vertices, triangles);
 }
 
-// Generator of a small sphere for the light source
 function CreateSphereData(radius = 0.08, steps = 16) {
   let vertices = [];
   let triangles = [];
@@ -206,6 +346,9 @@ function CreateSphereData(radius = 0.08, steps = 16) {
       const nz = Math.sin(theta) * Math.sin(phi);
       let v = new Vertex([radius * nx, radius * ny, radius * nz]);
       v.normal = new Float32Array([nx, ny, nz]);
+      v.texCoord = [0, 0];
+      v.tangent = [1, 0, 0];
+      v.bitangent = [0, 1, 0];
       vertices.push(v);
     }
   }

@@ -1,41 +1,31 @@
-
-
 // Vertex shader
 const vertexShaderSource = `
 attribute vec3 vertex;
 attribute vec3 normal;
+attribute vec2 texCoord;
+attribute vec3 tangent;
+attribute vec3 bitangent;
 
 uniform mat4 ModelViewMatrix;
 uniform mat4 ProjectionMatrix;
-uniform vec3 lightPos;
-uniform vec4 color;
-uniform bool isLight;
 
-varying vec4 vColor;
+varying vec2 vTexCoord;
+varying vec3 vPosition;
+varying vec3 vNormal;
+varying vec3 vTangent;
+varying vec3 vBitangent;
 
 void main() {
-    vec3 pos = vec3(ModelViewMatrix * vec4(vertex, 1.0));
-    if (isLight) {
-        vColor = color;
-    } else {
-        vec3 N = normalize(vec3(ModelViewMatrix * vec4(normal, 0.0)));
-        vec3 L = normalize(lightPos - pos);
-        vec3 V = vec3(0.0, 0.0, 1.0);
-                
-        if (dot(N, V) < 0.0) { N = -N; }
+    vec4 viewPosition = ModelViewMatrix * vec4(vertex, 1.0);
 
-        vec3 R = reflect(-L, N);
+    vPosition = viewPosition.xyz;
+    vTexCoord = texCoord;
 
-        float diff = max(dot(N, L), 0.0);
-        float spec = diff > 0.0 ? pow(max(dot(R, V), 0.0), 32.0) : 0.0;
+    vNormal = normalize(vec3(ModelViewMatrix * vec4(normal, 0.0)));
+    vTangent = normalize(vec3(ModelViewMatrix * vec4(tangent, 0.0)));
+    vBitangent = normalize(vec3(ModelViewMatrix * vec4(bitangent, 0.0)));
 
-        vec3 ambient = 0.2 * color.rgb;
-        vec3 diffuse = diff * color.rgb;
-        vec3 specular = spec * vec3(1.0);
-
-        vColor = vec4(ambient + diffuse + specular, color.a);
-    }
-    gl_Position = ProjectionMatrix * vec4(pos, 1.0);
+    gl_Position = ProjectionMatrix * viewPosition;
 }`;
 
 
@@ -47,7 +37,79 @@ const fragmentShaderSource = `
    precision mediump float;
 #endif
 
-varying vec4 vColor;
+uniform sampler2D iTMU0;
+uniform sampler2D iTMU1;
+uniform sampler2D iTMU2;
+uniform vec3 lightPos;
+uniform bool isLight;
+uniform int textureMode;
+
+varying vec2 vTexCoord;
+varying vec3 vPosition;
+varying vec3 vNormal;
+varying vec3 vTangent;
+varying vec3 vBitangent;
+
 void main() {
-    gl_FragColor = vColor;
+    if (isLight) {
+        gl_FragColor = vec4(1.0, 1.0, 0.9, 1.0);
+        return;
+    }
+
+    // Repeat the seamless texture 5 times along the u direction
+    // to make the bricks look less stretched around the surface.
+    vec2 uv = vTexCoord * vec2(5.0, 1.0);
+
+    if (textureMode == 1) {
+        vec3 diffuseColor = texture2D(iTMU0, uv).rgb;
+        gl_FragColor = vec4(diffuseColor, 1.0);
+        return;
+    }
+
+    if (textureMode == 2) {
+        float specularStrength = texture2D(iTMU1, uv).r;
+        gl_FragColor = vec4(vec3(specularStrength), 1.0);
+        return;
+    }
+
+    if (textureMode == 3) {
+        vec3 normalColor = texture2D(iTMU2, uv).rgb;
+        gl_FragColor = vec4(normalColor, 1.0);
+        return;
+    }
+
+    // Convert the normal-map value from [0, 1] to [-1, 1].
+    vec3 mappedNormal = texture2D(iTMU2, uv).xyz * 2.0 - 1.0;
+
+    // Tangent-space basis. The normal has priority because it was
+    // orthogonalized first on the CPU using Gram-Schmidt.
+    vec3 N0 = normalize(vNormal);
+    vec3 T0 = normalize(vTangent - N0 * dot(N0, vTangent));
+    vec3 B0 = cross(N0, T0);
+
+    mat3 tangentBasis = mat3(T0, B0, N0);
+
+    vec3 N = normalize(tangentBasis * mappedNormal);
+    vec3 L = normalize(lightPos - vPosition);
+    vec3 V = vec3(0.0, 0.0, 1.0);
+
+    if (dot(N, V) < 0.0) {
+        N = -N;
+    }
+
+    vec3 R = reflect(-L, N);
+
+    float diffuseFactor = max(dot(N, L), 0.0);
+    float specularFactor = diffuseFactor > 0.0
+        ? pow(max(dot(R, V), 0.0), 32.0)
+        : 0.0;
+
+    vec3 diffuseColor = texture2D(iTMU0, uv).rgb;
+    float specularStrength = texture2D(iTMU1, uv).r;
+
+    vec3 ambient = 0.2 * diffuseColor;
+    vec3 diffuse = diffuseFactor * diffuseColor;
+    vec3 specular = specularFactor * specularStrength * vec3(1.0);
+
+    gl_FragColor = vec4(ambient + diffuse + specular, 1.0);
 }`;
