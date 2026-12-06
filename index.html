@@ -3,7 +3,7 @@
   <head>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
 
-    <title>Control Task</title>
+    <title>Calculation and Graphics Work</title>
     <style>
       body {
         background-color: #eeeeee;
@@ -22,7 +22,10 @@
 
     <p id="message">
       Drag your mouse on the surface to rotate it.<br />
-      (On a touch screen, you can use your finger.)
+      (On a touch screen, you can use your finger.)<br /><br />
+      A / D — move the texture rotation center along U.<br />
+      W / S — move the texture rotation center along V.<br />
+      Q / E — rotate the texture around the center.
     </p>
 
     <div>
@@ -54,6 +57,27 @@
         <option value="2">Specular only</option>
         <option value="3">Normal map only</option>
       </select>
+    </div>
+
+    <div>
+      Texture rotation:
+      <input
+        type="range"
+        id="textureRotationSlider"
+        min="0"
+        max="360"
+        value="0"
+        oninput="setTextureRotation(this.value)"
+      />
+      <span id="textureRotationValue">0°</span>
+      <label style="margin-left: 12px">
+        <input
+          type="checkbox"
+          id="autoRotateCheckbox"
+          onchange="toggleAutoRotate(this.checked)"
+        />
+        Auto-rotate
+      </label>
     </div>
 
     <div id="canvas-holder">

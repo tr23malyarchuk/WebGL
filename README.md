@@ -1,18 +1,12 @@
-## Control Task - Texturing
+## Calculation and Graphics Work - Operations on texture coordinates
 
-### Variant #14 - **Conical Surface with a Directrix Curve on a Sphere** - **Normal Prioritization**
+**Objective**: implement rotation of a texture around a user specified point.
 
-- Extend the PA #2 project on a branch named `ControlTask`.
-- Render the surface with **three textures**:
-  - **Diffuse texture** — modulates the diffuse lighting component.
-  - **Specular texture** — modulates the specular lighting component.
-  - **Normal texture** — provides per-pixel normal data for normal mapping.
-- Implement **Gram–Schmidt orthogonalization** for the tangent-space basis.
-- As per variant, give **priority to the normal vector** during Gram-Schmidt orthogonalization.
-- Hint:
-  - Install MSVS code *Live Server* extension to serve project files;
-  - Use GIMP normal map plugin to create normals texture if you use Linux;
-  - Use PS Filter->3D->Generate normal map to create normals texture if you use Windows.
+### Variant #14 - **Conical Surface with a Directrix Curve on a Sphere** - **Rotation**
+
+- Reuse texture mapping from Control task.
+- Implement _texture scaling_ (texture coordinates) **rotation** around user specified point (as an even variant)
+- It has to be possible to move the point along the surface (_u,v_) space using keyboard: **A** and **D** to move the point along _u_ parameter, **W** and **S** to move the point along _v_ parameter.
 
 ## Conical Surface with a Directrix Curve on a Sphere
 

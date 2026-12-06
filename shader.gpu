@@ -17,8 +17,8 @@ varying vec3 vBitangent;
 
 void main() {
     vec4 viewPosition = ModelViewMatrix * vec4(vertex, 1.0);
-
     vPosition = viewPosition.xyz;
+
     vTexCoord = texCoord;
 
     vNormal = normalize(vec3(ModelViewMatrix * vec4(normal, 0.0)));
@@ -43,6 +43,10 @@ uniform sampler2D iTMU2;
 uniform vec3 lightPos;
 uniform bool isLight;
 uniform int textureMode;
+uniform vec4 color;
+
+uniform vec2 uTexturePivot;
+uniform float uTextureRotationAngle;
 
 varying vec2 vTexCoord;
 varying vec3 vPosition;
@@ -52,13 +56,22 @@ varying vec3 vBitangent;
 
 void main() {
     if (isLight) {
-        gl_FragColor = vec4(1.0, 1.0, 0.9, 1.0);
+        gl_FragColor = color;
         return;
     }
 
-    // Repeat the seamless texture 5 times along the u direction
-    // to make the bricks look less stretched around the surface.
-    vec2 uv = vTexCoord * vec2(5.0, 1.0);
+    vec2 uvScale = vec2(5.0, 1.0);
+    vec2 scaledUV = vTexCoord * uvScale;
+    vec2 scaledPivot = uTexturePivot * uvScale;
+
+    float c = cos(uTextureRotationAngle);
+    float s = sin(uTextureRotationAngle);
+    mat2 rotationMatrix = mat2(
+        c, s,
+       -s, c
+    );
+
+    vec2 uv = rotationMatrix * (scaledUV - scaledPivot) + scaledPivot;
 
     if (textureMode == 1) {
         vec3 diffuseColor = texture2D(iTMU0, uv).rgb;
@@ -78,11 +91,10 @@ void main() {
         return;
     }
 
-    // Convert the normal-map value from [0, 1] to [-1, 1].
     vec3 mappedNormal = texture2D(iTMU2, uv).xyz * 2.0 - 1.0;
 
-    // Tangent-space basis. The normal has priority because it was
-    // orthogonalized first on the CPU using Gram-Schmidt.
+    mappedNormal.xy = mat2(c, -s, s, c) * mappedNormal.xy;
+
     vec3 N0 = normalize(vNormal);
     vec3 T0 = normalize(vTangent - N0 * dot(N0, vTangent));
     vec3 B0 = cross(N0, T0);
